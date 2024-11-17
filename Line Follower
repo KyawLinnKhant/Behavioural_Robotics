@@ -1,11 +1,3 @@
-"""line_following_behavior controller."""
-# This program implements a state-machine based line-following behavior
-# for the e-puck robot. 
-
-# Author: Felipe N. Martins
-# Date: 7th of April, 2020
-# Update: 17 September 2021 - add comments and adjust variable names
-
 from controller import Robot, DistanceSensor, Motor
 import numpy as np
 
