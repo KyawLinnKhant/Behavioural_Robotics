@@ -88,10 +88,13 @@ counter = 0  # Counter to limit print frequency
 
 def updateSensors(object):
     global HUNGER, THIRST, SLEEP, last_status_message, counter
-    status_message = f"Hunger: {HUNGER} 🥲 | Thirst: {THIRST} 💧 | Sleep: {SLEEP} 💤 | "
 
+    # Get RGB values from the camera
+    red, green, blue = localize(object)
+
+    status_message = f"Hunger: {HUNGER} 🥲 | Thirst: {THIRST} 💧 | Sleep: {SLEEP} 💤 | "
     action_message = ""  # To hold actions like "eating", "drinking", or "sleeping"
-    
+
     if HUNGER < hunger_threshold:
         status_message += "Hungry: Searching for food. 🍽️ | "
         if 110 <= red <= 120 and 150 <= green <= 180 and 140 <= blue <= 150:
@@ -100,26 +103,21 @@ def updateSensors(object):
 
     if THIRST < thirst_threshold:
         status_message += "Thirsty: Searching for water. 💦 | "
-        # Check if the RGB color is around the water color
         if 115 <= red <= 125 and 150 <= green <= 170 and 170 <= blue <= 190:
             action_message = "💧 Water found! Drinking..."
-            drinking(object)  # Call the drinking function when the robot sees the water color
+            drinking(object)
 
     if SLEEP < sleep_threshold:
         status_message += "Sleepy: Needs to sleep. 🛌 | "
-        sleeping(object)  # Stop the robot and recharge sleep if needed
+        sleeping(object)
 
-    # Only print every 10 cycles or if the status message changes or action occurs
     if status_message != last_status_message or counter >= 10 or action_message:
-        # Combine status and action into one line
         combined_message = f"{status_message} {action_message}" if action_message else status_message
-        print(combined_message)  # Print each update on a new line
-
+        print(combined_message)
         last_status_message = status_message
-        counter = 0  # Reset counter
+        counter = 0
     counter += 1
 
-    # Decrement SLEEP, HUNGER, THIRST variables
     meta()
 
 
