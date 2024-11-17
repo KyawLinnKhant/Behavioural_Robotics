@@ -1,0 +1,118 @@
+from controller import Robot
+import math
+import time
+
+# Define food and water sources
+food_source = (-0.32, 0.44)  # Food coordinates
+water_source = (0.49, -0.75)  # Water coordinates
+
+# Define thresholds
+RESOURCE_THRESHOLD = 300
+
+# Initialize resource levels
+HUNGER = 1000
+THIRST = 1000
+
+def navigate_to_target(robot_obj, target):
+    """Move the robot toward a specific target location (food, water)."""
+    current_position = robot_obj.get_gps_coordinates()  # Get robot's current GPS position
+    x_diff = target[0] - current_position[0]
+    y_diff = target[1] - current_position[1]
+    
+    # Calculate angle and distance
+    angle_to_target = math.atan2(y_diff, x_diff)
+    distance_to_target = math.sqrt(x_diff ** 2 + y_diff ** 2)
+    
+    if distance_to_target < 0.05:  # Stop when close to the target
+        print(f"✅ Reached target at {target}. Performing action...")
+        robot_obj.set_velocity(0, 0)  # Stop the robot
+        time.sleep(3)  # Simulate time spent at the target
+        return True
+    else:
+        # Adjust motor speeds to steer toward the target
+        max_speed = 3.0
+        left_speed = max(-6.28, min(max_speed + angle_to_target, 6.28))
+        right_speed = max(-6.28, min(max_speed - angle_to_target, 6.28))
+        robot_obj.set_velocity(left_speed, right_speed)
+        return False
+
+def eat_food():
+    """Simulate eating food to restore hunger."""
+    global HUNGER
+    HUNGER = 1000
+    print("🍎 Food eaten. Hunger fully restored!")
+
+def drink_water():
+    """Simulate drinking water to restore thirst."""
+    global THIRST
+    THIRST = 1000
+    print("💧 Water consumed. Thirst fully restored!")
+
+def braitenberg_movement(robot_obj):
+    """Implement simple Braitenberg behavior to keep the robot moving."""
+    sensor_values = robot_obj.get_proximity_values()
+    left_speed = max(-6.28, min(3.0 + 0.01 * sensor_values['right'], 6.28))
+    right_speed = max(-6.28, min(3.0 + 0.01 * sensor_values['left'], 6.28))
+    robot_obj.set_velocity(left_speed, right_speed)
+
+def main_food_water_behavior(robot_obj):
+    """Main loop for managing hunger and thirst behaviors."""
+    global HUNGER, THIRST
+
+    while robot_obj.step(robot_obj.time_step) != -1:
+        # Decrease resources over time (for simulation purposes)
+        HUNGER -= 1
+        THIRST -= 1
+
+        print(f"🔴 Resources - Hunger: {HUNGER}, Thirst: {THIRST}")
+        
+        # If hunger is below threshold, rush to food source
+        if HUNGER < RESOURCE_THRESHOLD:
+            while not navigate_to_target(robot_obj, food_source):
+                print("🚶 Running to food source...")
+                robot_obj.step(robot_obj.time_step)
+            eat_food()
+
+        # If thirst is below threshold, rush to water source
+        elif THIRST < RESOURCE_THRESHOLD:
+            while not navigate_to_target(robot_obj, water_source):
+                print("🚶 Running to water source...")
+                robot_obj.step(robot_obj.time_step)
+            drink_water()
+
+        # Otherwise, perform Braitenberg movement
+        else:
+            braitenberg_movement(robot_obj)
+
+# Robot Class Integration
+class RobotController(Robot):
+    def __init__(self):
+        super().__init__()
+        self.time_step = int(self.getBasicTimeStep())
+        self.gps = self.getDevice('gps')
+        self.gps.enable(self.time_step)
+        self.left_motor = self.getDevice('left wheel motor')
+        self.right_motor = self.getDevice('right wheel motor')
+        self.left_motor.setPosition(float('inf'))
+        self.right_motor.setPosition(float('inf'))
+        self.left_motor.setVelocity(0.0)
+        self.right_motor.setVelocity(0.0)
+        self.proximity_sensors = [self.getDevice(f'ps{i}') for i in range(8)]
+        for sensor in self.proximity_sensors:
+            sensor.enable(self.time_step)
+
+    def get_gps_coordinates(self):
+        return self.gps.getValues()
+
+    def set_velocity(self, left_speed, right_speed):
+        self.left_motor.setVelocity(left_speed)
+        self.right_motor.setVelocity(right_speed)
+
+    def get_proximity_values(self):
+        """Return proximity sensor values."""
+        sensor_values = [sensor.getValue() for sensor in self.proximity_sensors]
+        return {'left': sum(sensor_values[:4]), 'right': sum(sensor_values[4:])}
+
+if __name__ == "__main__":
+    my_robot = RobotController()
+    main_food_water_behavior(my_robot)
