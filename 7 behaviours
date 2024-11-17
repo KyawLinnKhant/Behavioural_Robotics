@@ -80,8 +80,12 @@ def Behaviour4(object):
     object.turn_right()
 
 def localize(object):
-    red, green, blue = object.get_camera_image(5)
-    image = (red, green, blue)
+    try:
+        red, green, blue = object.get_camera_image(5)
+        return red, green, blue
+    except Exception as e:
+        print(f"Camera error: {e}")
+        return 0, 0, 0
 
 last_status_message = ""
 counter = 0  # Counter to limit print frequency
@@ -91,6 +95,9 @@ def updateSensors(object):
 
     # Get RGB values from the camera
     red, green, blue = localize(object)
+
+    # Debug: Print RGB values
+    print(f"Camera: R = {red} , G = {green} , B = {blue}")
 
     status_message = f"Hunger: {HUNGER} 🥲 | Thirst: {THIRST} 💧 | Sleep: {SLEEP} 💤 | "
     action_message = ""  # To hold actions like "eating", "drinking", or "sleeping"
@@ -120,9 +127,7 @@ def updateSensors(object):
 
     meta()
 
-
 def main():
-    range = 0.0
     robot1 = robot.BR()
     robot1.init_devices()
 
@@ -131,9 +136,6 @@ def main():
             robot1.reset_actuator_values()
             range = robot1.get_sensor_input()
             robot1.blink_leds()
-            gps = GPS('gps')
-            gps.enable(32)
-            a = gps.getValues()
 
             updateSensors(robot1)
 
