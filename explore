@@ -1,0 +1,59 @@
+"""Braitenberg Explore Controller for e-puck."""
+
+from controller import Robot
+
+# Simulation timestep
+TIMESTEP = 64
+# Maximum motor speed for the e-puck
+MAX_SPEED = 6.28
+
+def run_robot(robot):
+    # Initialize motors
+    left_motor = robot.getMotor('left wheel motor')
+    right_motor = robot.getMotor('right wheel motor')
+    left_motor.setPosition(float('inf'))  # Set to infinite rotation
+    right_motor.setPosition(float('inf'))  # Set to infinite rotation
+    left_motor.setVelocity(0.0)  # Initial velocity
+    right_motor.setVelocity(0.0)
+
+    # Enable light sensors
+    light_sensors = []
+    light_sensor_names = ['ls0', 'ls7']  # Use the two outermost light sensors
+    for name in light_sensor_names:
+        sensor = robot.getLightSensor(name)
+        sensor.enable(TIMESTEP)
+        light_sensors.append(sensor)
+
+    # Main control loop
+    while robot.step(TIMESTEP) != -1:
+        # Read the light sensor values
+        left_light_val = light_sensors[0].getValue()  # Left sensor
+        right_light_val = light_sensors[1].getValue()  # Right sensor
+
+        # Normalize light sensor values for smoother behavior
+        left_light_normalized = left_light_val / 1000.0
+        right_light_normalized = right_light_val / 1000.0
+
+        # Calculate motor speeds based on light intensity
+        left_speed = MAX_SPEED - right_light_normalized
+        right_speed = MAX_SPEED - left_light_normalized
+
+        # Clip speeds to the maximum range allowed by the motors
+        left_speed = max(min(left_speed, MAX_SPEED), -MAX_SPEED)
+        right_speed = max(min(right_speed, MAX_SPEED), -MAX_SPEED)
+
+        # Log sensor values and motor speeds for debugging
+        print("----------------------")
+        print(f"Left Light Value: {left_light_val}")
+        print(f"Right Light Value: {right_light_val}")
+        print(f"Left Motor Speed: {left_speed}")
+        print(f"Right Motor Speed: {right_speed}")
+
+        # Set motor speeds
+        left_motor.setVelocity(left_speed)
+        right_motor.setVelocity(right_speed)
+
+if __name__ == "__main__":
+    # Create a Robot instance and run the controller
+    my_robot = Robot()
+    run_robot(my_robot)
