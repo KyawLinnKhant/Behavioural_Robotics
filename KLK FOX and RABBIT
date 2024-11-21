@@ -1,0 +1,143 @@
+from controller import Robot, Camera
+import cv2 as cv
+import numpy as np
+
+TIMESTEP = 64
+MAX_SPEED = 6.28  # Maximum allowable motor speed
+GRID_ROWS = 5  # Increased grid rows to 5
+GRID_COLS = 5  # Increased grid columns to 5
+MIN_PIXELS_RATIO = 0.4  # Minimum percentage (40%) of pixels in a segment to trigger detection
+MIN_DETECTED_GRIDS = 3  # Minimum number of grids to trigger an action
+
+def clamp_speed(speed):
+    """Ensure the speed does not exceed the maximum or minimum allowed values."""
+    return max(-MAX_SPEED, min(MAX_SPEED, speed))
+
+def visualize_segmentation(image, fox_mask, rabbit_mask, grid_rows, grid_cols, min_pixels_ratio):
+    """Visualize the grid segmentation and detected segments for the fox and rabbit."""
+    height, width = image.shape[:2]
+    segment_width = width // grid_cols
+    segment_height = height // grid_rows
+
+    img_with_grid = image.copy()
+
+    for i in range(grid_rows):
+        for j in range(grid_cols):
+            x_start = j * segment_width
+            x_end = (j + 1) * segment_width
+            y_start = i * segment_height
+            y_end = (i + 1) * segment_height
+
+            # Count fox and rabbit pixels in the segment
+            fox_pixels = cv.countNonZero(fox_mask[y_start:y_end, x_start:x_end])
+            rabbit_pixels = cv.countNonZero(rabbit_mask[y_start:y_end, x_start:x_end])
+            total_pixels = segment_width * segment_height
+
+            # Highlight detected segments
+            if fox_pixels > min_pixels_ratio * total_pixels:
+                cv.rectangle(img_with_grid, (x_start, y_start), (x_end, y_end), (0, 165, 255), -1)  # Orange for fox
+                cv.addWeighted(img_with_grid[y_start:y_end, x_start:x_end], 0.3,
+                               image[y_start:y_end, x_start:x_end], 0.7, 0,
+                               img_with_grid[y_start:y_end, x_start:x_end])
+            if rabbit_pixels > min_pixels_ratio * total_pixels:
+                cv.rectangle(img_with_grid, (x_start, y_start), (x_end, y_end), (255, 20, 147), -1)  # Pink for rabbit
+                cv.addWeighted(img_with_grid[y_start:y_end, x_start:x_end], 0.3,
+                               image[y_start:y_end, x_start:x_end], 0.7, 0,
+                               img_with_grid[y_start:y_end, x_start:x_end])
+
+            # Draw grid lines
+            cv.rectangle(img_with_grid, (x_start, y_start), (x_end, y_end), (200, 200, 200), 1)
+
+    # Display the grid with detection highlights
+    cv.imshow("Fox and Rabbit Detection", img_with_grid)
+    cv.waitKey(1)
+
+def run_robot(robot):
+    # Initialize motors
+    left_motor = robot.getDevice('left wheel motor')
+    right_motor = robot.getDevice('right wheel motor')
+    left_motor.setPosition(float('inf'))
+    right_motor.setPosition(float('inf'))
+    left_motor.setVelocity(0.0)
+    right_motor.setVelocity(0.0)
+
+    # Initialize camera
+    camera = robot.getDevice('camera')
+    camera.enable(TIMESTEP)
+    width = camera.getWidth()
+    height = camera.getHeight()
+
+    # Main loop
+    while robot.step(TIMESTEP) != -1:
+        # Get camera image
+        image = camera.getImage()
+        img = np.frombuffer(image, np.uint8).reshape((height, width, 4))[:, :, :3]  # Convert to OpenCV format
+        img_hsv = cv.cvtColor(img, cv.COLOR_BGR2HSV)
+
+        # Define HSV thresholds for detecting the fox (orange/brown)
+        fox_lower = np.array([5, 50, 50])  # Adjust based on fox's color
+        fox_upper = np.array([20, 255, 255])
+
+        # Define HSV thresholds for detecting the rabbit (pink)
+        rabbit_lower = np.array([140, 50, 50])  # Adjust based on rabbit's pink color
+        rabbit_upper = np.array([170, 255, 255])
+
+        # Create masks for the fox and rabbit
+        fox_mask = cv.inRange(img_hsv, fox_lower, fox_upper)
+        rabbit_mask = cv.inRange(img_hsv, rabbit_lower, rabbit_upper)
+
+        # Apply morphological operations for better segmentation
+        kernel = np.ones((5, 5), np.uint8)
+        fox_mask = cv.morphologyEx(fox_mask, cv.MORPH_CLOSE, kernel)
+        rabbit_mask = cv.morphologyEx(rabbit_mask, cv.MORPH_CLOSE, kernel)
+
+        # Visualize segmentation and detections
+        visualize_segmentation(img, fox_mask, rabbit_mask, GRID_ROWS, GRID_COLS, MIN_PIXELS_RATIO)
+
+        # Count significant segments
+        segment_width = width // GRID_COLS
+        segment_height = height // GRID_ROWS
+        fox_segments = 0
+        rabbit_segments = 0
+
+        for i in range(GRID_ROWS):
+            for j in range(GRID_COLS):
+                x_start = j * segment_width
+                x_end = (j + 1) * segment_width
+                y_start = i * segment_height
+                y_end = (i + 1) * segment_height
+
+                fox_count = cv.countNonZero(fox_mask[y_start:y_end, x_start:x_end])
+                rabbit_count = cv.countNonZero(rabbit_mask[y_start:y_end, x_start:x_end])
+                total_pixels = segment_width * segment_height
+
+                if fox_count > MIN_PIXELS_RATIO * total_pixels:
+                    fox_segments += 1
+                if rabbit_count > MIN_PIXELS_RATIO * total_pixels:
+                    rabbit_segments += 1
+
+        # Determine behavior based on detected segments
+        if fox_segments >= MIN_DETECTED_GRIDS:
+            print("Fox detected in 3 or more segments! Moving backward and turning around.")
+            # Move backward
+            left_motor.setVelocity(-0.5 * MAX_SPEED)
+            right_motor.setVelocity(-0.5 * MAX_SPEED)
+            robot.step(20 * TIMESTEP)
+            # Turn around
+            left_motor.setVelocity(0.5 * MAX_SPEED)
+            right_motor.setVelocity(-0.5 * MAX_SPEED)
+            robot.step(10 * TIMESTEP)
+            left_motor.setVelocity(0.0)
+            right_motor.setVelocity(0.0)
+        elif rabbit_segments >= MIN_DETECTED_GRIDS:
+            print("Rabbit detected in 3 or more segments! Charging forward.")
+            left_motor.setVelocity(1.0 * MAX_SPEED)
+            right_motor.setVelocity(1.0 * MAX_SPEED)
+        else:
+            print("No significant detection. Moving forward.")
+            left_motor.setVelocity(0.5 * MAX_SPEED)
+            right_motor.setVelocity(0.5 * MAX_SPEED)
+
+if __name__ == "__main__":
+    my_robot = Robot()
+    run_robot(my_robot)
