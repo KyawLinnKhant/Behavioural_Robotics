@@ -1,0 +1,80 @@
+from controller import Robot, Camera
+
+TIMESTEP = 64
+MAX_SPEED = 6.28  # Maximum speed for e-puck motors
+
+def clamp_speed(speed):
+    """Ensure the speed does not exceed the maximum or minimum allowed values."""
+    return max(-MAX_SPEED, min(MAX_SPEED, speed))
+
+def run_robot(robot):
+    # Initialize motors
+    left_motor = robot.getDevice('left wheel motor')
+    right_motor = robot.getDevice('right wheel motor')
+    left_motor.setPosition(float('inf'))
+    right_motor.setPosition(float('inf'))
+    left_motor.setVelocity(0.0)
+    right_motor.setVelocity(0.0)
+
+    # Initialize camera
+    camera = robot.getDevice('camera')
+    camera.enable(TIMESTEP)
+
+    # Main loop
+    while robot.step(TIMESTEP) != -1:
+        # Get camera image
+        image = camera.getImage()
+        width = camera.getWidth()
+        height = camera.getHeight()
+
+        # Initialize red intensity and pixel count
+        red_count = 0
+
+        # Process the image to detect red
+        for x in range(width):
+            for y in range(height):
+                r = camera.imageGetRed(image, width, x, y)
+                g = camera.imageGetGreen(image, width, x, y)
+                b = camera.imageGetBlue(image, width, x, y)
+
+                # Detect red pixels (adjust thresholds as needed)
+                if r > 180 and g < 100 and b < 100:  # Red detection condition
+                    red_count += 1
+
+        # Behavior when red is detected
+        if red_count > 0:
+            print("Red detected! Moving backward and turning 180 degrees.")
+
+            # Move backward for a short duration
+            left_motor.setVelocity(-0.5 * MAX_SPEED)
+            right_motor.setVelocity(-0.5 * MAX_SPEED)
+            robot.step(20 * TIMESTEP)  # Adjust the duration as needed
+
+            # Turn 180 degrees
+            left_motor.setVelocity(0.5 * MAX_SPEED)
+            right_motor.setVelocity(-0.5 * MAX_SPEED)
+            robot.step(50 * TIMESTEP)  # Adjust duration for a 180-degree turn
+
+            # Stop the robot after the turn
+            left_motor.setVelocity(0.0)
+            right_motor.setVelocity(0.0)
+        else:
+            # Default behavior: move forward
+            left_speed = 0.5 * MAX_SPEED
+            right_speed = 0.5 * MAX_SPEED
+
+            # Clamp speeds to maximum allowed value
+            left_speed = clamp_speed(left_speed)
+            right_speed = clamp_speed(right_speed)
+
+            # Debugging output
+            print(f"No red detected. Moving forward.")
+            print(f"Left Speed: {left_speed}, Right Speed: {right_speed}")
+
+            # Set motor speeds
+            left_motor.setVelocity(left_speed)
+            right_motor.setVelocity(right_speed)
+
+if __name__ == "__main__":
+    my_robot = Robot()
+    run_robot(my_robot)
