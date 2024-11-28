@@ -1,0 +1,75 @@
+from controller import Robot, Camera
+
+TIMESTEP = 64
+MAX_SPEED = 6.28  # Maximum allowable motor speed
+
+def clamp_speed(speed):
+    """Ensure the speed does not exceed the maximum or minimum allowed values."""
+    return max(-MAX_SPEED, min(MAX_SPEED, speed))
+
+def run_robot(robot):
+    # Initialize motors
+    left_motor = robot.getDevice('left wheel motor')
+    right_motor = robot.getDevice('right wheel motor')
+    left_motor.setPosition(float('inf'))
+    right_motor.setPosition(float('inf'))
+    left_motor.setVelocity(0.0)
+    right_motor.setVelocity(0.0)
+
+    # Initialize camera
+    camera = robot.getDevice('camera')
+    camera.enable(TIMESTEP)
+
+    # Main loop
+    while robot.step(TIMESTEP) != -1:
+        # Get camera image
+        image = camera.getImage()
+        width = camera.getWidth()
+        height = camera.getHeight()
+
+        # Initialize orange intensity and pixel count
+        orange_intensity = 0
+        orange_count = 0
+
+        # Process the image to detect orange
+        for x in range(width):
+            for y in range(height):
+                r = camera.imageGetRed(image, width, x, y)
+                g = camera.imageGetGreen(image, width, x, y)
+                b = camera.imageGetBlue(image, width, x, y)
+
+                # Detect orange pixels (adjusted thresholds)
+                if r > 200 and g > 100 and g < 200 and b < 100 and r > g and r > b:
+                    orange_intensity += x - (width // 2)  # Calculate relative position
+                    orange_count += 1
+
+        # Compute motor speeds based on orange object position
+        if orange_count > 0:
+            # Center of detected orange region
+            orange_center = orange_intensity / orange_count
+
+            # Missile-like aggressive targeting
+            proportional_gain = 0.02  # Scale turning based on target's position
+            left_speed = MAX_SPEED - proportional_gain * orange_center
+            right_speed = MAX_SPEED + proportional_gain * orange_center
+        else:
+            # No orange detected - search mode (spin in place)
+            left_speed = -0.5 * MAX_SPEED
+            right_speed = 0.5 * MAX_SPEED
+
+        # Clamp speeds to maximum allowed value
+        left_speed = clamp_speed(left_speed)
+        right_speed = clamp_speed(right_speed)
+
+        # Debugging output
+        print(f"Orange Pixels Detected: {orange_count}")
+        print(f"Orange Center: {orange_intensity}")
+        print(f"Left Speed: {left_speed}, Right Speed: {right_speed}")
+
+        # Set motor speeds
+        left_motor.setVelocity(left_speed)
+        right_motor.setVelocity(right_speed)
+
+if __name__ == "__main__":
+    my_robot = Robot()
+    run_robot(my_robot)
