@@ -1,0 +1,134 @@
+import time
+import random
+from controller import Robot, Motor, DistanceSensor, GPS
+import numpy as np
+
+# Parameters for health management
+HUNGER = 2000
+THIRST = 3000
+SLEEP = 5000
+
+# Health thresholds
+hunger_threshold = 1000
+thirst_threshold = 500
+sleep_threshold = 1000
+
+# Constants for line following
+TIME_STEP = 32  # Standard time step
+LFM_FORWARD_SPEED = 50  # Slow forward speed for precision control
+LFM_K_GS_SPEED = 0.4  # Sensitivity to line following
+MAX_SPEED = 6.28  # Maximum speed of the motor
+
+# Device initialization for the e-puck robot
+robot = Robot()
+distance_sensors = [robot.getDevice(f"ps{i}") for i in range(8)]  # Proximity sensors
+ground_sensors = [robot.getDevice(f"gs{i}") for i in range(3)]  # Ground sensors
+
+# Enable sensors
+for sensor in distance_sensors + ground_sensors:
+    sensor.enable(TIME_STEP)
+
+# Motors initialization
+left_motor = robot.getDevice("left wheel motor")
+right_motor = robot.getDevice("right wheel motor")
+left_motor.setPosition(float('inf'))  # Continuous mode
+right_motor.setPosition(float('inf'))  # Continuous mode
+
+# GPS device initialization
+gps = robot.getDevice('gps')
+gps.enable(TIME_STEP)
+
+# Function to check if the robot is alive based on its health
+def alive():
+    return SLEEP > 0 and HUNGER > 0 and THIRST > 0
+
+# Health management functions
+def eating():
+    global HUNGER
+    if HUNGER < 950:
+        HUNGER += 30
+        time.sleep(2)
+        
+def sleeping():
+    global SLEEP
+    if SLEEP < 1000:
+        SLEEP += 300
+        time.sleep(20)
+
+def drinking():
+    global THIRST
+    if THIRST < 700:
+        THIRST += 200
+        time.sleep(5)
+
+def meta():
+    global SLEEP, HUNGER, THIRST
+    SLEEP -= 1
+    HUNGER -= 1
+    THIRST -= 1
+
+# Function to read sensor values efficiently using NumPy
+def read_sensors(sensors):
+    return np.array([sensor.getValue() for sensor in sensors])
+
+# Update robot health and check if it needs to eat, drink, or sleep
+def updateSensors():
+    global HUNGER, THIRST, SLEEP
+
+    # Example of sensor-based actions (simplified RGB check)
+    print("Hunger =", HUNGER, ", Thirst =", THIRST, ", Sleep =", SLEEP)
+
+    if HUNGER < hunger_threshold:
+        print("I am hungry. Searching for food.")
+        eating()
+        print("I just ate, I'm full!")
+
+    if THIRST < thirst_threshold:
+        print("I am thirsty. Searching for water.")
+        drinking()
+        print("I just drank")
+
+    if SLEEP < sleep_threshold:
+        print("I am sleepy. I need to sleep.")
+        sleeping()
+        print("Zzz")
+
+    # Decrement health parameters
+    meta()
+
+# Main control loop
+last_left_speed, last_right_speed = 0, 0  # To avoid redundant updates
+
+while robot.step(TIME_STEP) != -1 and alive():
+    # Read ground sensor values efficiently using NumPy
+    ground_sensor_values = read_sensors(ground_sensors)
+
+    # Calculate the difference in sensor readings (line following logic)
+    delta_s = ground_sensor_values[2] - ground_sensor_values[0]  # Right minus Left sensor value
+
+    # Adjust motor speeds based on the sensor readings
+    left_speed = LFM_FORWARD_SPEED - LFM_K_GS_SPEED * delta_s
+    right_speed = LFM_FORWARD_SPEED + LFM_K_GS_SPEED * delta_s
+
+    # Clamp motor speeds to max speed to ensure stability
+    left_speed = np.clip(left_speed, -MAX_SPEED, MAX_SPEED)
+    right_speed = np.clip(right_speed, -MAX_SPEED, MAX_SPEED)
+
+    # Update motors only if the speed has changed
+    if left_speed != last_left_speed or right_speed != last_right_speed:
+        left_motor.setVelocity(left_speed)
+        right_motor.setVelocity(right_speed)
+        last_left_speed, last_right_speed = left_speed, right_speed
+
+    # Perform health checks and take actions based on sensor readings
+    updateSensors()
+
+    # Additional robot behavior could go here (e.g., obstacle avoidance)
+    # For example, if an obstacle is detected, the robot could stop or change direction.
+    
+    # Ensure robot does not keep moving once it's dead
+    if not alive():
+        print("I am dead")
+        left_motor.setVelocity(0)
+        right_motor.setVelocity(0)
+        break
