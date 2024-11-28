@@ -11,74 +11,46 @@ hunger_threshold = 600
 thirst_threshold = 600
 sleep_threshold = 600
 
+# Define actions
 def eating(robot_obj):
     global HUNGER
     print("\n🟢 Action: Eating to reduce hunger...")
     robot_obj.move(0, 0)  # Stop the robot while eating
-    time.sleep(2)  # Simulate time taken to eat faster
-    HUNGER = 950  # Set hunger to 950 directly after eating
+    time.sleep(2)  # Simulate time taken to eat
+    HUNGER = 950  # Refill hunger level
     print(f"🟢 Status: Finished eating, hunger level now at {HUNGER}.\n")
-    robot_obj.run_braitenberg()  # Resume robot behavior after eating
+    robot_obj.run_braitenberg()  # Resume robot behavior
 
 def drinking(robot_obj):
     global THIRST
     print("\n💧 Action: Drinking water to quench thirst...")
     robot_obj.move(0, 0)  # Stop the robot while drinking
-    time.sleep(2)  # Simulate time taken to drink faster
-    THIRST = 950  # Set thirst to 950 directly after drinking
+    time.sleep(2)  # Simulate time taken to drink
+    THIRST = 950  # Refill thirst level
     print(f"💧 Status: Finished drinking, thirst level now at {THIRST}.\n")
-    robot_obj.run_braitenberg()  # Resume robot behavior after drinking
+    robot_obj.run_braitenberg()  # Resume robot behavior
 
 def sleeping(robot_obj):
     global SLEEP
     print("\n🟡 Action: Sleeping to recharge energy...")
     robot_obj.move(0, 0)  # Stop the robot while sleeping
-    time.sleep(2)  # Simulate time taken to sleep faster
-    SLEEP = 950  # Set sleep to 950 directly after sleeping
+    time.sleep(2)  # Simulate time taken to sleep
+    SLEEP = 950  # Refill sleep level
     print(f"🟡 Status: Fully recharged! Sleep level now at {SLEEP}.\n")
-    robot_obj.run_braitenberg()  # Resume robot behavior after sleeping
+    robot_obj.run_braitenberg()  # Resume robot behavior
 
+# Check if robot is alive
 def alive():
-    if SLEEP <= 0 or HUNGER <= 0 or THIRST <= 0:
-        return False
-    return True
+    return HUNGER > 0 and THIRST > 0 and SLEEP > 0
 
+# Decrease robot's resources over time
 def meta():
     global SLEEP, HUNGER, THIRST
-    SLEEP -= 1
-    HUNGER -= 1
-    THIRST -= 1
+    SLEEP = max(SLEEP - 1, 0)
+    HUNGER = max(HUNGER - 1, 0)
+    THIRST = max(THIRST - 1, 0)
 
-def Behaviour0(object):
-    value = 0.0
-    if object.distance_range > 0.06 and object.distance_range <= 0.07:
-        value = random.uniform(0.5, 0.9)
-    elif object.distance_range > 0.05 and object.distance_range <= 0.06:
-        value = random.uniform(0.3, 0.45)
-    elif (object.distance_range > 0.03 and object.distance_range <= 0.05) or object.front_obstacles_detected():
-        value = 0.0
-    object.move(value, value)
-
-def Behaviour1(object):
-    object.move_backward()
-    object.turn_left()
-
-def Behaviour2(object):
-    object.move_backward()
-    object.turn_right()
-
-def Behaviour3(object):
-    object.move_forward()
-    object.turn_left()
-    object.turn_left()
-    object.turn_left()
-
-def Behaviour4(object):
-    object.move_forward()
-    object.turn_right()
-    object.turn_right()
-    object.turn_right()
-
+# Localize RGB values from the camera
 def localize(object):
     try:
         red, green, blue = object.get_camera_image(5)
@@ -87,6 +59,7 @@ def localize(object):
         print(f"Camera error: {e}")
         return 0, 0, 0
 
+# Update sensors and determine robot actions
 last_status_message = ""
 counter = 0  # Counter to limit print frequency
 
@@ -97,19 +70,21 @@ def updateSensors(object):
     red, green, blue = localize(object)
 
     # Debug: Print RGB values
-    print(f"Camera: R = {red} , G = {green} , B = {blue}")
+    print(f"Camera: R = {red}, G = {green}, B = {blue}")
 
     status_message = f"Hunger: {HUNGER} 🥲 | Thirst: {THIRST} 💧 | Sleep: {SLEEP} 💤 | "
     action_message = ""  # To hold actions like "eating", "drinking", or "sleeping"
 
     if HUNGER < hunger_threshold:
         status_message += "Hungry: Searching for food. 🍽️ | "
+        print(f"🔍 Debug: Searching for food with RGB = ({red}, {green}, {blue})")
         if 110 <= red <= 120 and 150 <= green <= 180 and 140 <= blue <= 150:
             action_message = "🍽️ Food found and consumed. Now full."
             eating(object)
 
     if THIRST < thirst_threshold:
         status_message += "Thirsty: Searching for water. 💦 | "
+        print(f"🔍 Debug: Searching for water with RGB = ({red}, {green}, {blue})")
         if 115 <= red <= 125 and 150 <= green <= 170 and 170 <= blue <= 190:
             action_message = "💧 Water found! Drinking..."
             drinking(object)
@@ -127,6 +102,7 @@ def updateSensors(object):
 
     meta()
 
+# Main function
 def main():
     robot1 = robot.BR()
     robot1.init_devices()
@@ -134,7 +110,8 @@ def main():
     while True and alive():
         try:
             robot1.reset_actuator_values()
-            range = robot1.get_sensor_input()
+            print(f"📊 Debug: HUNGER={HUNGER}, THIRST={THIRST}, SLEEP={SLEEP}")
+            robot1.get_sensor_input()
             robot1.blink_leds()
 
             updateSensors(robot1)
@@ -149,11 +126,13 @@ def main():
             robot1.step()
 
         except KeyboardInterrupt:
+            print("\n🔴 Program interrupted by user.")
             break
         finally:
             if not alive():
                 print("\n💀 Status: Robot has perished. Stopping all actions.\n")
-                robot1.stop()
+                robot1.move(0, 0)  # Stop all movement
+                robot1.reset_actuator_values()  # Reset actuators
 
 if __name__ == "__main__":
     main()
